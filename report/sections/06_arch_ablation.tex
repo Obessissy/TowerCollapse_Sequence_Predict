@@ -1,0 +1,346 @@
+\section{架构与目标函数：九类改动的系统消融}
+\label{sec:ablation}
+
+这一节回答一个很实际的问题：主干还有多少可改的余地？我们把能想到的改动分成三族——
+\emph{表示}（池化、静态特征、块间交互）、\emph{结构先验}（接触图、Neural ODE、乘法门）、
+\emph{推理与目标}（自回归、时间加权、结构损失）——逐条做单变量对照，全部在同一划分、同一随机种子下跑。
+结论先给出：\textbf{九类改动全部落在 $\pm10\%$ 的噪声带内，没有一条能打赢最朴素的配置。}
+
+\subsection{时间轴池化（\texttt{k7} 协议）}
+
+时间轴编码之后需要把 13 帧压成一个块向量。三种方式的对比见表~\ref{tab:pool}。
+
+\begin{table}[t]
+\caption{\textbf{时间轴池化。} 最好与最差相差 2.4\%，而按 \S\ref{sec:floor} 的尺度，
+剩余空间里这点差别只吃掉了约 6\%。\texttt{attn} 只多 128 个参数，性价比最高。}
+\label{tab:pool}
+\centering
+\begin{tabular}{lrrrr}
+\toprule
+池化方式 & 3.0\,s 全体 & \textbf{3.0\,s 仅倒塌} & 1.5\,s 仅倒塌 & 旋转（3\,s 仅倒塌） \\
+\midrule
+\texttt{mean}（默认） & 0.2570 & 0.4673 & 0.3971 & 26.2$^\circ$ \\
+\texttt{mean\_last} & 0.2537 & 0.4608 & 0.3892 & 26.2$^\circ$ \\
+\texttt{attn}（学习型） & \textbf{0.2510} & \textbf{0.4560} & 0.3922 & \textbf{25.8$^\circ$} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{块间交互：这是架构的核心问题}
+\label{sec:abl_block}
+
+「块与块之间到底需不需要交流」是本架构最核心的设计选择。三个配置都训到早停（表~\ref{tab:blockaxis}）。
+
+\begin{table}[t]
+\caption{\textbf{块轴混合方式（\texttt{k13}，同一数据与划分）。} 完全去掉块间交流只损失 9.5\%，
+参数量还少了 28\%；换成逐块 MLP 与完整版在噪声内不可分。}
+\label{tab:blockaxis}
+\centering
+\begin{tabular}{llrrrr}
+\toprule
+配置 & 块轴混合 & 解码可见 & 参数量 & \textbf{3.0\,s 仅倒塌} & 1.5\,s 仅倒塌 \\
+\midrule
+\texttt{bt\_k13\_mean} & 自注意力 $\times2$ & 所有块 & 1\,414\,151 & \textbf{0.2005} & 0.1390 \\
+\texttt{bt\_k13\_abl\_mlp} & 逐块 MLP $\times2$ & 只看自己 & 1\,281\,543 & 0.2060 & 0.1407 \\
+\texttt{bt\_k13\_abl\_none} & 无 & 只看自己 & 1\,017\,607 & 0.2195 & 0.1536 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+如果块间交互是收益来源，去掉它应当差好几倍；实测只差 9.5\%，三个配置的验证损失都在 0.105--0.106。
+这与文献中「图网络是刚体动力学的正确归纳偏置」的说法表面上冲突，但原因很快就清楚了（\S\ref{sec:abl_gnn}）。
+按我们的规矩，10\% 以内的单种子差异不足以宣称显著，所以这一节的正确结论不是「块间交互有害」，
+而是「\textbf{块间交互不是主要收益来源}」。
+
+\subsection{静态特征维度：一次预注册的失败}
+\label{sec:abl_static}
+
+这里是全报告中唯一一次「先写判据、再跑实验、然后照判」的严格预注册。动机如下：所有长度都以块最短边归一，
+于是最短边归一化后恒为 1，模型的输入里\emph{没有绝对尺度}；而重力在该单位下的数值是 $9.81\,g/\text{edge}$，
+逐块不同且不可表达。若这个诊断成立，补上绝对尺度后\textbf{低重力格（0.279）应当显著下降}，
+材质误差序 stone/metal/wood（0.175/0.211/0.233）应当变平。判据在跑之前写死，跑完照判。
+
+\begin{table}[t]
+\caption{\textbf{静态特征四组 A/B（同一数据、划分、种子，只改 \texttt{--static-dims}）。}
+判据（低重力格下降、材质序变平、总均值退化 $\le3\%$）\textbf{全部未通过}，这条方向停手。}
+\label{tab:static}
+\centering
+\begin{tabular}{llrrrr}
+\toprule
+run & 静态特征 & 3.0\,s 仅倒塌 & 相对 & 低重力格 & stone / metal / wood \\
+\midrule
+\texttt{g2\_s16} & 16（对照） & \textbf{0.2005} & --- & 0.2805 & 0.152 / 0.209 / 0.242 \\
+\texttt{g2\_s24} & $+$8 结构 & 0.2060 & $+2.8\%$ & 0.2791 & 0.175 / 0.211 / 0.233 \\
+\texttt{g2\_s25} & $+$绝对尺度 & 0.2098 & $+4.6\%$ & \textbf{0.2994} & 0.170 / 0.209 / 0.251 \\
+\texttt{g2\_s28} & $+$尺度$+$裕度$+$顶层 & 0.2014 & $+0.4\%$ & 0.2807 & 0.162 / 0.200 / 0.244 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+跑完之后我们做了两个检查，把「为什么没动」钉死，其中第一个直接否掉了我们自己的诊断：
+
+\begin{enumerate}[leftmargin=*,noitemsep,topsep=2pt]
+  \item \textbf{第 25 维的信息量本来就是零。} $\log_{10}(\text{edge})$ 可以由已有特征精确反解：
+  体积 $v=m/\rho$（第 3、4 维），而 $v=\text{edge}^3\prod(\text{dims}/\text{edge})$（第 0--2 维），
+  于是 $\text{edge}=(v/\prod\text{shape})^{1/3}$。实测相对误差中位 $10^{-6}$（float32 噪声）。
+  所以「网络必须从质量与形状间接反推尺度」这个诊断是错的——一层 log-线性就能算出来。
+  \item \textbf{模型本来就已经学会了重力关系。} 干预探针：在倒塌样本上只改重力特征（$g=0.6\to1.4$），
+  预测的末帧位移单调下降，$\mathrm d\log|\Delta p|/\mathrm d\log g = -0.26$；而真值本身的斜率就是这样
+  （真实重力 0.8--1.0\,g 的样本位移 0.565/0.562，1.0--1.2\,g 只有 0.345/0.351）。
+  28 维配置的斜率 $-0.28$，几乎一样。
+\end{enumerate}
+
+由此我们修正了 \S\ref{sec:main} 的一句措辞：低重力格误差大\textbf{主要是目标本身大 60\%}，
+不是模型不忠实。这也意味着「低重力格」不应再被当作「补重力信息」的验收指标；
+真要验收，应该用重力分布外（0.55--0.70\,g，当前 0.2801，见 \S\ref{sec:sim2sim}）。
+
+\subsection{接触图 GNN 与结构特征}
+\label{sec:abl_gnn}
+
+把「谁压在谁身上」显式建成图：节点是块，边是初始几何的支撑关系（最复杂的塔有 9 条边），
+边特征 6 维（相对质心偏移 $\Delta x/\Delta y/\Delta z$、支撑重叠率、两个方向上的边距余量、是否落地 / 支撑块宽度）。
+\texttt{GraphLayer} 做边条件的消息传递，FF 宽度取 256 让参数量与两层块轴注意力基本持平。
+
+\begin{table}[t]
+\caption{\textbf{结构特征与接触图（\texttt{k13}，种子 0 或 3 种子均值）。} 两条「更贴合物理」的改动
+都没有超过最朴素的 16 维注意力。}
+\label{tab:gnn}
+\centering
+\begin{tabular}{llrrr}
+\toprule
+配置 & 额外信息 & 参数量 & 3.0\,s 仅倒塌 & 相对 \\
+\midrule
+\texttt{bt\_k13\_mean} & 无（16 维） & 1\,414\,151 & \textbf{0.2005} & --- \\
+\texttt{bt\_k13\_struct} & $+$8 维结构特征 & 1\,415\,175 & 0.2060 & $+2.7\%$ \\
+\texttt{bt\_k13\_gnn} & $+$结构特征$+$接触图 & 1\,416\,967 & 0.2136 & $+6.5\%$ \\
+\texttt{g28\_gnn}（3 种子） & 同上，28 维 & 1\,417\,479 & 0.2126 $\pm$ 0.0036 & $+5.6\%$ \\
+\texttt{bt\_k13\_abl\_none} & 无（块间不交流） & 1\,017\,607 & 0.2195 & $+9.5\%$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{为什么？} 我们的解释是\textbf{信息冗余}：观测窗到 1.0\,s 时，运动本身已经把稳定性说完了——
+悬在边缘的块在这一秒里已经在滑或已经倒了，而稳的块一动不动（\S\ref{sec:info} 会证明历史只要 0.25\,s 就够）。
+于是「初始偏心量」这类静态几何信息被\textbf{观测到的位移}几乎完全覆盖，
+GNN 的接触边也就没有额外东西可传。这解释了为什么块间注意力、GNN、逐块 MLP 三者在误差上分不开：
+它们都在补一个\textbf{本来就不缺}的信息。
+
+一个重要推论：在「给定真值状态」的设定下，这个任务\textbf{已经接近饱和}。真正难的部分是从图像得到状态，
+那里才有误差、遮挡与材质反光。这个推论直接决定了后面要做感知支线——也直接决定了第~\ref{sec:noise} 节
+要先把「观测变脏」这件事单独研究清楚。
+
+\subsection{Neural ODE：只学二阶项}
+\label{sec:abl_ode}
+
+把预测问题写成自治的物理状态 ODE：
+\begin{equation}
+\dot s = f_\theta(s,c),\qquad s=(\Delta p,\ v,\ q,\ \omega),
+\end{equation}
+网络\textbf{只学二阶项}（加速度 $a$、角加速度 $\alpha$），把 $\dot p=v$ 与
+$\dot q=\tfrac12[0,\omega]\otimes q$ 作为硬约束写进积分器；$c$ 是编码器给出的每块上下文。
+因为 $f_\theta$ 不显式依赖 $t$，「训练 1$\to$3\,s、直接积到 6\,s」在结构上合法。
+积分器里加了一个可学习阻尼（$\tau$ 从 1\,s 起步）：不加快刹车先验的话，场会一路加速、旋转过度
+（第一版预测 $|\Delta r|$ 0.44\,rad vs 真值 0.21；加阻尼后旋转误差从 0.195 降到 0.066）。
+
+\begin{table}[t]
+\caption{\textbf{解码方式（\texttt{k13}，同一数据划分）。} ODE 位置略差 8\%，旋转略好。
+两者差距仍在 $\pm10\%$ 带内。}
+\label{tab:ode}
+\centering
+\begin{tabular}{llrrr}
+\toprule
+解码方式 & 参数量 & 3.0\,s 仅倒塌 & 3.0\,s 旋转 & best val \\
+\midrule
+查询解码（一次出全窗） & 1\,415\,175 & \textbf{0.2060} & 12.6$^\circ$ & \textbf{0.1080} \\
+Neural ODE（Euler $+$ 阻尼） & 1\,519\,375 & 0.2164 & \textbf{11.5$^\circ$} & 0.1205 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+我们一度以为 ODE 落后的原因是「积分太粗」：$dt=1/12=83.3$\,ms，比 NGFF 的 20\,ms 粗四倍。
+为此做了一次\textbf{只换积分器、不重训}的对照（表~\ref{tab:integrator}）。
+
+\begin{table}[t]
+\caption{\textbf{只换积分器（同一权重，CPU 十分钟）。} 换 RK4 或把步长缩到原来的八分之一，
+误差只动 0.3\%。三条含义：(i) 重训成细步长没有意义；(ii) 学到的是光滑的真 ODE 场而不是「拟合粗积分器的有效动力学」；
+(iii) ODE 略差\textbf{不是积分器的问题}，就是这个模型略差。}
+\label{tab:integrator}
+\centering
+\begin{tabular}{lrrrr}
+\toprule
+积分器 & $dt$ (ms) & 3.0\,s 仅倒塌 & 相对 & 耗时 (s) \\
+\midrule
+Euler $\times1$（训练时的设置） & 83.3 & 0.2164 & --- & 0.67 \\
+Euler $\times4$ & 20.8 & 0.2168 & $+0.2\%$ & 1.33 \\
+Euler $\times8$ & 10.4 & 0.2169 & $+0.2\%$ & 2.47 \\
+Heun $\times1$（二阶） & 83.3 & 0.2170 & $+0.3\%$ & 0.89 \\
+RK4 $\times1$（四阶） & 83.3 & 0.2170 & $+0.3\%$ & 1.54 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+我原来的推算错在把「单步\emph{位移}」（0.76 个最短边，真的）当成了「单步\emph{截断误差}」（约 $3.5\times10^{-3}$）：
+\textbf{步子粗 $=$ 采样稀，不等于积不准}。
+
+最后是外推实验（训练 1$\to$3\,s，直接预测到 6\,s，仅倒塌 217 例）：
+
+\begin{table}[t]
+\caption{\textbf{外推（训练只到 3\,s，直接测到 6\,s）。} ODE 确实能外推，但查询解码器「硬外推」
+（把 $t$ 取到 37--72 帧，即从未训练过的时间）也不差甚至更好。所以
+\textbf{「只有 Neural ODE 能外推」这个说法是错的}——我们一开始就是这么以为的，实验把它否掉了。}
+\label{tab:extrap}
+\centering
+\begin{tabular}{lrrrrrr}
+\toprule
+方法 & 1.5\,s & 2.0\,s & 3.0\,s & 4.0\,s & 5.0\,s & 6.0\,s \\
+\midrule
+Neural ODE（积到 6\,s） & 0.17 & 0.19 & 0.22 & 0.24 & 0.26 & 0.27 \\
+查询解码器（硬外推） & 0.14 & 0.19 & 0.21 & 0.21 & 0.22 & \textbf{0.25} \\
+\texttt{persistence}（冻结在 1.0\,s） & 0.37 & 0.44 & 0.46 & 0.46 & 0.46 & 0.46 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+原因很简单：Fourier 时间编码在全时域都有定义，网络对没训练过的时间会做平滑插值
+（这与 \citet{tancik2020fourier} 的观察一致）。真正的结论是\textbf{这个任务的外推难度不高}，
+两种解码方式都能把误差控制在 \texttt{persistence} 的一半左右。
+
+\subsection{乘法门：把接触从「特征」升级成「约束」}
+\label{sec:abl_gate}
+
+NGFF~\citep{li2026ngff} 把碰撞做成乘法掩码去门控力，而我们一直只是把接触关系当特征喂给网络。
+于是实现了三种\textbf{零新增参数}的门（因此是真正的单变量消融）：
+\begin{align}
+\text{GNN 边权门：}&\quad m_{ij}\leftarrow \mathbb 1[\text{adj}_{ij}]\,\sigma\bigl(\min(mx,my)/\tau\bigr),\\
+\text{块轴注意力门：}&\quad \text{bias}_{ij} = 0 \text{ 或 } -10^9,\quad \text{对角线永远允许},\\
+\text{ODE 静止门：}&\quad a \leftarrow (1-g)\,a,\quad g=\sigma(\text{margin}/\tau)\,e^{-\|v\|^2/2\sigma_v^2}e^{-\|w\|^2/2\sigma_w^2}.
+\end{align}
+
+\begin{table}[t]
+\caption{\textbf{三种乘法门（28 维数据，种子 0，\texttt{k13}，仅倒塌 217 例）。} 门在 GNN 上是唯一朝着
+预测方向起作用的（$-3.4\%/-4.7\%$），但没有一个变体追上纯注意力。软裕度门在两种架构上都更差。}
+\label{tab:gate}
+\centering
+\begin{tabular}{lrrr}
+\toprule
+变体 & 位置误差 & 相对纯注意力 & 参数量 \\
+\midrule
+\textbf{注意力（\texttt{g2\_s28}，基线）} & \textbf{0.2014} & --- & 1\,415\,687 \\
+注意力 $+$ \texttt{support} 门（硬掩码） & 0.2036 & $+1.1\%$ & 1\,415\,687 \\
+注意力 $+$ \texttt{margin} 门（软裕度） & 0.2393 & $+18.8\%$ & 1\,415\,687 \\
+GNN & 0.2167 & $+7.6\%$ & 1\,417\,479 \\
+GNN $+$ \texttt{margin} 门 & 0.2093 & $+3.9\%$ & 1\,417\,479 \\
+GNN $+$ \texttt{margin\_frac} 门 & 0.2065 & $+2.5\%$ & 1\,417\,479 \\
+ODE & 0.2182 & $+8.3\%$ & 1\,519\,887 \\
+ODE $+$ \texttt{rest} 门（本块裕度） & 0.2232 & $+10.8\%$ & 1\,519\,887 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+预注册的四条判据（门让本架构变好 $>5\%$、门能超过当前最好架构、门在某个子集上有 $-10\%$ 以上收益、
+门改变噪声鲁棒性）里，前三条\textbf{全部未通过}（子集拆分的 6 行里没有一格出现 $-10\%$ 量级的翻盘），
+只有第四条成立——但成立的机制不是我们想的那样，它是第~\ref{sec:noise} 节的故事。
+
+唯一经得起种子检查的小效应是「GNN $+$ 软裕度门」：三种子均值
+0.2066 $\pm$ 0.0025 vs 无门 GNN 0.2126 $\pm$ 0.0036，即 $-2.8\%$，方向在三个种子上一致、
+标准差比效应小一半以上。但幅度仍不足以改变架构选择（纯注意力 0.2014 仍低 2.5--3\%）。
+
+这里还留下一个值得记录的工程事故：注意力门第一版把 $-10^9$ 的加性 bias 与 bool 的
+\texttt{src\_key\_padding\_mask} 混用，pad 块所在的行所有 key 都被屏蔽，
+SDPA 的 fastpath 在 \texttt{no\_grad} 下把它算成 NaN，而 $\text{NaN}\times0=\text{NaN}$，
+于是\textbf{验证损失是 nan、\texttt{best.pt} 永远不写、早停后崩在「载入 best.pt」}——
+而训练损失看起来完全正常（训练模式走 math path）。这类错误极难发现，我们把它固化成了发射前自检
+\texttt{test\_gates.py}（9 个 gate 组合各跑 2 epoch，断言不 NaN 且 \texttt{best.pt} 存在），
+它当天就抓到了这个 bug。
+
+\subsection{自回归还是一次出全窗}
+\label{sec:abl_ar}
+
+同样 $K=4$（0.25\,s）观测窗，两种推理策略在 217 例倒塌样本上对比（表~\ref{tab:ar}）。
+注意这是\textbf{公平对比}：自回归模型是按自回归训练的，不存在训练/推理错配。
+
+\begin{table}[t]
+\caption{\textbf{自回归 vs 一次出窗（\texttt{k7}，仅倒塌）。} 自回归的单步误差只有 0.0065（几乎完美），
+滚 24 步后累积到 0.2648——\textbf{误差累积就是全部代价}。}
+\label{tab:ar}
+\centering
+\begin{tabular}{lrrr}
+\toprule
+时刻 & 自回归（逐步喂回） & 一次出全窗 & 差距 \\
+\midrule
+1.5\,s & 0.1799 & 0.1612 & $+11.6\%$ \\
+2.0\,s & 0.2446 & 0.2157 & $+13.4\%$ \\
+3.0\,s & 0.2648 & \textbf{0.2295} & $+15.4\%$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+15\% 这个差距顺便解释了一件事：\textbf{推理策略带来的差别和架构改动一样，都在 15\% 这个量级}。
+它也是我们后来直接做六秒单次预测的依据（\S\ref{sec:sixsec}）。
+
+\subsection{观测历史长度：隔离「信息量」的实验}
+\label{sec:info}
+
+观测窗从 0.5\,s 拉到 1.0\,s 时，3.0\,s 处的误差从 0.4560 砍到 0.2005（$-56\%$）。
+我们最初把这个 $56\%$ 全部归给「信息量增加」——\textbf{这是错的}，因为观测窗变长时参考时刻也后移，
+「提前量变短」与「该时刻之后本来就没多少运动」两个因素混在一起。为了隔离出真正的信息量，
+我们把参考帧\textbf{固定在 1.0\,s}、预测窗完全不变（1.08--3.0\,s），只改「能看多少历史」（表~\ref{tab:info}）。
+
+\begin{table}[t]
+\caption{\textbf{隔离信息量（参考帧固定在第 12 帧，预测窗完全相同）。} 历史从 0.25\,s 加到 1.0\,s，
+误差只从 0.2295 降到 0.2005（$-14.5\%$），旋转几乎不动。所以那 $-56\%$ 里绝大部分来自
+「要预测的东西变少了」，而不是「信息变多了」。}
+\label{tab:info}
+\centering
+\begin{tabular}{llrrr}
+\toprule
+观测历史 & 帧数 & 3.0\,s 仅倒塌 & 相对最长历史 & 3.0\,s 旋转 \\
+\midrule
+0.25\,s（帧 9--12） & 4 & 0.2295 & $1.145\times$ & 12.2$^\circ$ \\
+0.50\,s（帧 6--12） & 7 & 0.2135 & $1.064\times$ & 12.1$^\circ$ \\
+\textbf{1.00\,s（帧 0--12）} & 13 & \textbf{0.2005} & $1.000\times$ & 12.0$^\circ$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+三条推论。第一，\textbf{模型真正需要的是「参考帧那一瞬间的状态（含速度）」，更长的历史帮助很小}——
+这符合物理直觉：刚性块的未来由当前位形/速度与几何/材质/摩擦决定，而不是由「三帧前它是怎么动的」决定。
+第二，\textbf{可以只用 4 帧（0.25\,s）就把推理成本砍到三分之一}，精度只掉 14.5\%；
+这条直接决定了感知缓存要存多少帧。第三，0.2 秒级的观测就已经把「稳定性」说清楚了，
+这正是 \S\ref{sec:abl_gnn} 里静态几何失效的原因。
+
+\subsection{种子噪声：$\pm10\%$ 带的来历}
+
+上面几乎所有对比都是单种子。为了知道多大的差别才值得相信，我们在两个地方量了种子散布：
+\texttt{k13} 单种子噪声带约 $\pm5\%$（\S\ref{sec:abl_block}--\ref{sec:abl_gate} 的多组重复）；
+最终模型的三种子复验给出 CV \textbf{1.3\%--1.6\%}（\S\ref{sec:perc_seed}）。两者不矛盾：
+前者是小数据、短训练的配置，后者是收敛良好的配置。因此本报告的统一口径是：
+\begin{quote}
+\textbf{凡差异小于 10\%，一律记为「无差别」；只有同时满足「多种子方向一致、幅度大于两倍标准差、
+换一份缓存符号不翻转」三条，才记为有效应。}
+\end{quote}
+按这条口径，第~\ref{sec:ablation} 节唯一算得上有效应的是 GNN 软裕度门的 $-2.8\%$，而它依然不足以改变架构选择。
+
+\subsection{本节小结}
+
+\begin{table}[h]
+\caption{\textbf{架构/目标函数改动总账（同一划分，仅倒塌 3.0\,s）。} 九条方向全部落在 $\pm10\%$ 带内，
+没有一条打赢最朴素配置。}
+\label{tab:ablsum}
+\centering
+\begin{tabular}{llr}
+\toprule
+干预 & 相对参考的变化 & 结论 \\
+\midrule
+时间轴池化（\texttt{attn}） & $-2.4\%$ & 无效 \\
+块间交互（去掉） & $+9.5\%$ & 不是主要来源 \\
+$+8$ 维结构特征 & $+2.7\%$ & 无效 \\
+$+$绝对尺度（第 25 维） & $+4.6\%$ & 无效（且信息冗余） \\
+接触图 GNN & $+5.6\%\sim+6.5\%$ & 无效 \\
+Neural ODE & $+8\%$（旋转更好） & 无效 \\
+乘法门（最好的一种） & $+2.5\%$（GNN 上 $-2.8\%$） & 无效 \\
+自回归推理 & $+15.4\%$ & 明确更差 \\
+观测历史 1.0\,s $\to$ 0.25\,s & $+14.5\%$ & 信息量只值这么多 \\
+\bottomrule
+\end{tabular}
+\end{table}

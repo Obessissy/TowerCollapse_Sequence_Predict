@@ -1,0 +1,23 @@
+﻿__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+.DS_Store
+Thumbs.db
+
+# 报告编译中间产物（PDF 与 tex 源保留）
+report/*.aux
+report/*.log
+report/*.out
+report/*.bbl
+report/*.blg
+report/*.brf
+report/*.toc
+report/*.xdv
+report/*.fls
+report/*.fdb_latexmk
+report/sections/*.aux
+
+# 本地临时
+_slides/
+*.tmp

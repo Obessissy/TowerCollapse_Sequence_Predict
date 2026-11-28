@@ -1,0 +1,135 @@
+\section{方法：Block-Transformer}
+\label{sec:method}
+
+\subsection{输入表示}
+
+模型看到的是两类信息：\emph{一段观测序列}与\emph{每块的静态条件}。观测张量
+\texttt{obs} $\in \mathbb R^{T\times n\times 15}$（$T=13$，$n$ 为块数，$n\le 28$）的十五个通道
+按表~\ref{tab:obs} 组织。三个要点：
+
+\begin{table}[t]
+\caption{\textbf{观测张量的 15 个通道。} 真实管线里只有位置与朝向是\emph{被估计}的，
+速度由逐帧差分得到——这一事实是第~\ref{sec:noise} 节全部结论的起点。}
+\label{tab:obs}
+\centering
+\begin{tabular}{cll}
+\toprule
+通道 & 含义 & 真实管线怎么得到 \\
+\midrule
+0--2 & 位移 $\Delta p$（相对观测窗第 0 帧，单位 $=$ 块最短边） & 估计 \\
+3--5 & 速度 $v$ & 差分：$v_t=\Delta p_t-\Delta p_{t-1}$ \\
+6--11 & 朝向（旋转矩阵前两列，rot6） & 估计 \\
+12--14 & 角速度 $\omega$ & 差分 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{enumerate}[leftmargin=*,noitemsep,topsep=2pt]
+  \item \textbf{一切长度都以「该块最短边」为单位}，所以静态特征里最短边归一化后恒为 1；
+  为了让模型仍能感知绝对尺度，我们后来在第 24--27 维追加了 $\log_{10}(\text{edge}/\mathrm{m})$ 等量
+  （\S\ref{sec:abl_static}），效果见那一节的负结果。
+  \item \textbf{支撑图与边特征必须由当前几何重算。} 缓存里现成带着一份由真值几何算出的邻接矩阵，
+  在感知实验中直接沿用等于把答案塞给模型。我们在感知链路上强制重算（\S\ref{sec:perc_contract}）。
+  \item \textbf{时间用 Fourier 特征编码}（16 个频率、0.02--2\,Hz 几何级数、sin/cos 共 32 维）直接加到 token 上，
+  不使用位置编码。好处是任意时刻都有定义，这一点在第~\ref{sec:sixsec} 节的硬外推实验里意外地救了我们。
+\end{enumerate}
+
+静态特征有三档：16 维为基础（形状、质量、密度、块摩擦、地摩擦、重力、层号、材质 one-hot、
+设计偏心度 $u$）；24 维追加 8 个结构特征（相对支撑块的 $\Delta x/\Delta y/\Delta z$、支撑重叠率、
+两个方向上的裕度、是否落地、支撑块宽度）；28 维再追加 4 维绝对尺度与裕度。
+
+\subsection{网络结构}
+
+每个 \emph{(块 $i$, 观测帧 $k$)} 是一个 token，共 $n\times13$ 个。token 的内容是
+\begin{equation}
+h_{i,k} = \mathrm{MLP}_{\text{state}}\bigl(\mathrm{obs}_{k,i}\bigr) + \mathrm{Fourier}(t_k) + \mathrm{MLP}_{\text{static}}\bigl(\mathrm{static}_i\bigr),
+\end{equation}
+然后依次经过时间轴与块轴两组注意力：
+\begin{align}
+\text{时间轴：}&\quad \{h_{i,k}\}_{k=1}^{T} \xrightarrow{\ \text{2 层自注意力}\ }\ \text{池化}\ \longrightarrow\ m_i \quad(\text{每块一个向量}),\\
+\text{块轴：}&\quad \{m_i\}_{i=1}^{n} \xrightarrow{\ \text{2 层自注意力}\ }\ \{c_i\},
+\end{align}
+最后用「查询」解码：解码器的输入是 $(i,t)$ 的坐标（$t$ 取未来 24 帧），每个查询通过交叉注意力读回全部
+$\{c_i\}$，一次输出该块在该时刻的位置与旋转。结构示意图见\cref{fig:arch}。
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[font=\small,>=stealth,
+  box/.style={draw,rounded corners=2pt,align=center,inner sep=4pt,minimum height=8mm},
+  arr/.style={->,thick}]
+\node[box,fill=gray!12] (obs) at (0,0) {观测张量\\$13\times n\times15$};
+\node[box,fill=gray!12] (sta) at (0,-1.5) {静态特征\\$n\times16/24/28$};
+\node[box] (inp) at (3.0,-0.75) {token 组装\\state $+$ 时间 $+$ static};
+\node[box] (tatt) at (6.9,-0.75) {时间轴编码\\2 层自注意力};
+\node[box] (pool) at (10.2,-0.75) {池化\\每块一个向量};
+\node[box] (batt) at (13.5,-0.75) {块轴编码\\2 层自注意力};
+\node[box,fill=gray!12] (qry) at (10.2,-2.7) {查询 $(i,t)$\\$n\times24$ 个};
+\node[box] (dec) at (13.5,-2.7) {查询解码\\2 层交叉注意力};
+\node[box,fill=gray!12] (out) at (13.5,-4.4) {位置 $[24,n,3]$\\旋转 $[24,n,3]$};
+\draw[arr] (obs) -- (inp);
+\draw[arr] (sta) -- (inp);
+\draw[arr] (inp) -- (tatt);
+\draw[arr] (tatt) -- (pool);
+\draw[arr] (pool) -- (batt);
+\draw[arr] (qry) -- (dec);
+\draw[arr] (batt) -- (dec);
+\draw[arr] (dec) -- (out);
+\end{tikzpicture}
+\caption{\textbf{Block-Transformer 结构。} 时间轴与块轴各两层自注意力；池化默认取均值；
+解码器用 $(i,t)$ 查询一次产出整个预测窗，\textbf{不是自回归}。块轴注意力使模型对块顺序等变，
+因此结构里\textbf{没有、也不需要}按块的嵌入——$n_{\max}$ 只是补齐用的上界。}
+\label{fig:arch}
+\end{figure}
+
+这个设计有三个刻意的选择。第一，\textbf{块序等变}：块轴用注意力而不是按索引的嵌入，
+所以输入槽位的排列不影响预测（只影响指标对齐，评测时用匈牙利匹配~\citep{kuhn1955hungarian} 对齐）。
+第二，\textbf{一次出全窗}：24 帧一次前向，代价是误差不累积；这一点在第~\ref{sec:abl_ar} 节被定量验证
+（自回归滚 24 步比一次出窗差 15.4\%）。第三，\textbf{极简}：$d_{\text{model}}=128$、8 头、FFN 512、
+dropout 0.1，共计 \textbf{1\,414\,151} 参数。后面所有「加结构」的实验都以它为参照。
+
+\subsection{损失与训练协议}
+
+总损失是位置与旋转两项的加权和，另加两个可选的辅助项：
+\begin{equation}
+\mathcal L = \underbrace{\frac{1}{|B|}\sum_{b}\frac{1}{H}\sum_{h} w_h
+\frac{\|\hat p-p\|_1}{\text{edge}}}_{\text{位置}} +
+\lambda_r \underbrace{\frac{1}{|B|}\sum_b\frac{1}{H}\sum_h 2\arccos|\langle\hat q,q\rangle|}_{\text{旋转}}
++\lambda_{\text{aux}}\,\mathcal L_{\text{aux}},
+\end{equation}
+其中 $w_h$ 是可选的时间权重（默认恒为 1），$\mathcal L_{\text{aux}}$ 是辅助项（默认关闭）。
+上式的关键纪律是：\textbf{时间权重只作用于损失，评估指标 \texttt{err\_pos} 始终等权}，
+否则任何加权的实验都会与基线不可比。
+
+优化设置：AdamW~\citep{loshchilov2019adamw}，学习率 $3\times10^{-4}$，5 个 epoch 线性预热后余弦退火到
+$10^{-6}$~\citep{loshchilov2017sgdr}，权重衰减 $10^{-4}$，梯度裁剪 1.0，批大小 64。
+每个 epoch 结束在该划分的验证集上算一次「位置 $+$ 旋转」的状态损失，保存 \texttt{best.pt}，
+耐心值 30 个 epoch 早停。在本机（RTX 4060 Laptop）上，一个 run 约 12.3\,s/epoch、二十分钟上下早停；
+不同机器的吞吐可以差数倍，因此\textbf{所有横向对比都在同一台机器、同一份缓存上完成}，
+跨机复跑只用于确认结论方向。
+
+辅助头有三个，全部\textbf{只在训练时}产生损失，因此验证损失在有无辅助头之间始终可比：
+(i) 倒塌分类头（4 维 softmax，权重 0.1，只当正则）；(ii) 终态锚点（$\lambda_{\text{final}}$，
+直接把最后一帧单独再预测一次）；(iii) 接触图头（$\lambda_{\text{contact}}$，预测未来每帧每块的接触度数）。
+后两个是第~\ref{sec:scale} 节「七条机制」里的两条，结果都是负的。
+
+\subsection{基线与它们的物理含义}
+
+三条基线都拿到\emph{同一个}观测窗，因此比较的是「信息量」而不是「多看了几帧」：
+
+\begin{itemize}[leftmargin=*,noitemsep,topsep=2pt]
+  \item \texttt{persistence}：冻结在最后观测帧。它的误差等于真实位移的大小，是「什么都不做」的参照。
+  \item \texttt{linear\_0}：用第 0、1 帧差分估速度后匀速外推。观测窗开头恰好是初始沉降，所以它外推的是一个
+  几乎无意义的初速。
+  \item \texttt{linear\_last}：用最后两帧差分估速度后匀速外推。这是「真正要打的靶子」。
+  \item \texttt{linear\_damped}：在匀速外推上加速度指数衰减，$p(t)=p(0)+v\tau(1-e^{-t/\tau})$。
+  $\tau$ 是在 v1/v2 数据上调到 0.4\,s 的，而 v3 的运动时长中位数变成 1.15\,s，
+  于是阻尼在此处\textbf{全是负作用}（$\tau$ 扫描见附录表~\ref{tab:tau}），它只作为「速度会衰减」这一族的代表保留。
+\end{itemize}
+
+关于 \texttt{linear\_last} 有两点值得写在正文而不是脚注。第一，它在 \texttt{k7} 协议下误差高达
+1.323（3.0\,s，仅倒塌），在 \texttt{k13} 下也仍是 2.78，远差于 \texttt{persistence}——
+因为 0.5--1.0\,s 时块正在下落，速度可达每秒数个块身位，匀速外推 2.5\,s 会飞出十到二十个块身位。
+\textbf{「用当前速度直线外推」在倒塌问题上是错误的模型}：塔会撞地、会摩擦、会互相支撑。
+第二，我们刻意\textbf{没有}做自由落体外推（$p_z \mathrel{-}= \tfrac12 g t^2$）：塔里的块是被支撑的，
+六秒自由落体会掉 176\,m，误差 3000 倍块边长，那是假下界而不是有用的基线。早期版本真的做过
+（\texttt{linear\_gravity}，误差 3376），已删除。

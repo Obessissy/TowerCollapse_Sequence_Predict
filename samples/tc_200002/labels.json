@@ -1,0 +1,16 @@
+{
+ "sample_id": "tc_200002",
+ "collapse_by_6s": 0,
+ "collapse_by_10s": 0,
+ "first_move_s": [
+  null,
+  null,
+  null,
+  null
+ ],
+ "collapse_start_s": null,
+ "settle_s": 0.0,
+ "max_displacement_m": 0.00011330141651925368,
+ "motion_stopped_by_6s": true,
+ "branch_agreement_6s_10s": true
+}

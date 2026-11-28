@@ -1,0 +1,251 @@
+\section{复现与工程细节}
+\label{app:repro}
+
+\subsection{目录与依赖}
+
+全部代码在 \texttt{Project/work/seqpred/} 下，单一目录、纯 Python，无框架依赖：
+
+\begin{table}[h]
+\caption{\textbf{主要脚本。} 括号内是它们在报告中的对应小节。}
+\label{tab:scripts}
+\centering
+\small
+\begin{tabular}{ll}
+\toprule
+脚本 & 作用 \\
+\midrule
+\texttt{tower\_sim.py} \texttt{generate.py} \texttt{generate\_tall.py} & 数据生成（含 \texttt{layers\_override}） \\
+\texttt{render.py} \texttt{perceive5.py} \texttt{perc\_geom.py} & 图像与五机位渲染、投影约定 \\
+\texttt{seqdata.py} \texttt{make\_splits\_file.py} \texttt{grow\_split.py} & 缓存构建、划分、冻结加数据 \\
+\texttt{block\_transformer.py} \texttt{train.py} & 模型与训练（AdamW $+$ 余弦退火 $+$ 早停） \\
+\texttt{eval\_model.py} \texttt{eval\_by\_group.py} \texttt{eval\_by\_nblocks.py} & 主评估、按组拆分、按块数 \\
+\texttt{noise.py} \texttt{eval\_noise.py} \texttt{deconfound\_blocks.py} & 噪声注入与扫描、两通路归因 \\
+\texttt{ar\_rollout.py} \texttt{ode\_integrator.py} \texttt{sensitivity.py} & 自回归对比、积分器对照、敏感性 \\
+\texttt{data\_scaling.py} \texttt{train\_val\_gap.py} & 数据幂律、训练—验证差距 \\
+\texttt{perceive\_solve.py} \texttt{perc\_assoc.py} \texttt{assoc\_ceiling.py} & P-0 解算、跨视角对应、天花板 \\
+\texttt{perc\_head.py} \texttt{assoc\_perc7.py} \texttt{perc\_errpool.py} & 外观头、检测掩模版、误差池 \\
+\texttt{eval\_perceived.py} \texttt{eval\_penetration.py} & 感知输入评估、互穿率 \\
+\texttt{infer\_api.py} \texttt{score\_candidates.py} \texttt{check\_u\_leak.py} & 推理接口、打分器、$u$ 泄漏自查 \\
+\texttt{make\_figures.py} \texttt{make\_pptx.py} & 本报告与小组讨论用图、幻灯片 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+环境：Python 3.12、PyTorch 2.6.0（cu118）、NumPy 2.2.6、MuJoCo 4.0.1、matplotlib 3.11。
+训练在本机（RTX 4060 Laptop，单 run 约 12.3\,s/epoch）上完成，另有部分 run 在不同 GPU 上复跑以确认方向；
+跨机结果只按「末次误差差 $<1\%$」对账，因为不同架构的 CUDA 累加顺序不同，逐位相同是不可能的。
+
+\subsection{关键命令}
+
+以下命令都在 \texttt{work/seqpred/} 目录下执行（脚本里大量使用 \texttt{../data/...} 这样的相对路径，
+换目录必然报错）。行尾的反斜杠是续行符。
+
+{\footnotesize
+\begin{verbatim}
+# 1) 数据与缓存（k13_h24_g2：观测 13 帧，预测 24 帧）
+python generate.py --out ../data/v3_scale3 --samples 4000 \
+    --workers 6 --scale 3.0 --seed0 200001
+python seqdata.py --data ../data/v3_scale3 ../data/v4_big \
+    --out ../data/cache/v3v4_k13_h24_g2.npz \
+    --obs-steps 13 --pred-start 13 --pred-end 37
+python make_splits_file.py \
+    --cache ../data/cache/v3v4_k13_h24_g2.npz \
+    --out ../data/cache/splits_v3test.json
+
+# 2) 训练与评估（与历史 run 比较时 batch/seed/epochs 一个都不许改）
+python train.py --cache ../data/cache/v3v4_k13_h24_g2.npz \
+    --splits-file ../data/cache/splits_v3test.json \
+    --epochs 200 --patience 30 --batch 64 \
+    --static-dims 28 --out ../runs/g2_s28
+python eval_model.py --ckpt ../runs/g2_s28/best.pt \
+    --out ../runs/g2_s28
+
+# 3) 感知（渲染 -> 检测 -> 对应 -> 外观头 -> 端到端）
+python perceive5.py --data ../data/v3_scale3 \
+    --out ../data/perc5_v3 --samples 395 --frames 13 --seg
+python perceive_solve.py --perc ../data/perc5_v3 \
+    --data ../data/v3_scale3 --frame 0 --eval
+python perc_assoc.py --perc ../data/perc5_v3 \
+    --samples 395 --workers 48
+python perc_head.py apply --perc ../data/perc5_v3 \
+    --out ../data/perc7.npz
+python eval_perceived.py --perc ../data/perc5_v3 \
+    --data ../data/v3_scale3 --ckpt ../runs/p7emp_s0/best.pt \
+    --perc-name perc7.npz \
+    --splits ../data/cache/splits_v3test.json
+
+# 4) 敏感性（关键：在观测窗结束处扰动顶层块）
+python sensitivity.py --data ../data/v5_tall6 \
+    --samples 30 --eps-m 0.001 \
+    --perturb-state 65 --perturb-block -1 \
+    --out ../runs/sens_tall_top1mm.json
+\end{verbatim}
+}
+
+\subsection{关键超参}
+
+\begin{table}[h]
+\caption{\textbf{训练配置（所有 run 共用，除非正文特别说明）。}}
+\label{tab:hyper}
+\centering
+\begin{tabular}{ll}
+\toprule
+项 & 值 \\
+\midrule
+$d_{\text{model}}$ / 头数 / FFN & 128 / 8 / 512 \\
+层数（时间轴 / 块轴 / 解码） & 2 / 2 / 2 \\
+dropout & 0.1 \\
+参数量 & 1\,414\,151（16 维）；1\,415\,687（28 维） \\
+优化器 & AdamW，$\beta=(0.9,0.999)$ \\
+学习率 & $3\times10^{-4}$，5 epoch 预热，余弦退火到 $10^{-6}$ \\
+权重衰减 / 梯度裁剪 & $10^{-4}$ / 1.0 \\
+批大小 / 早停耐心 & 64 / 30 epoch \\
+选模依据 & 验证集「位置 $+$ 旋转」状态损失 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{记号与术语}
+\label{app:glossary}
+
+\begin{table}[h]
+\caption{\textbf{记号。} 本报告的五个最易混淆点：块的「最短边」与塔高、两个子集、两套观测窗、
+三个时钟、以及「敏感性尺度」不是下界。}
+\label{tab:glossary}
+\centering
+\small
+\begin{tabular}{ll}
+\toprule
+记号 / 术语 & 含义 \\
+\midrule
+\texttt{qpos} & MuJoCo 状态向量；每块 7 个数（位置 3 $+$ 四元数 4） \\
+块最短边 edge & 每块三条边长的最小值，是所有位置误差的归一化分母 \\
+\texttt{collapse\_by\_6s} & 旋转 $>30^\circ$ 或位移 $>0.5\times$edge 且保持 $\ge0.1$\,s \\
+仅倒塌 / 仅稳定 & 在 217 / 178 个测试样本上分别平均；后者是真值的残余运动地板 \\
+\texttt{k7} / \texttt{k13} / \texttt{k73} & 观测窗 7 / 13 帧，预测窗 30 / 24 / 60 帧 \\
+$u$ & 设计偏心度，控制逐层水平偏移；$u\approx1$ 临界 \\
+敏感性尺度 $s(t)$ & 双分支差异，度量数值实现的分歧，\textbf{不是误差下界} \\
+内禀不确定性 & 观测窗结束后扰动顶层块造成的发散度，\textbf{受单峰假设限制} \\
+掩模 oracle & 由仿真器实例缓冲直接给出的「每像素属于哪块」 \\
+perc5 / perc6 / perc7 & 三条感知产物：oracle 掩模$+$外观头 / 真检测$+$纯 yaw / 真检测$+$外观头 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{失败与 bug 记录}
+\label{app:bugs}
+
+这一节按「症状 $\to$ 原因 $\to$ 修法 $\to$ 教训」记录，因为它比成功记录更有用。
+
+\begin{table}[h]
+\caption{\textbf{被记录下来的失败。} 前六条曾把指标抬高一个数量级或更多，接下来的六条是\textbf{静默错误}
+（不报错、只是不准），最后四条是纯工程坑。}
+\label{tab:bugs}
+\centering
+\small
+\begin{tabular}{p{0.30\linewidth}p{0.60\linewidth}}
+\toprule
+症状 & 原因与修法 \\
+\midrule
+单块位置误差 0.15 & 8 个角点直接喂 \texttt{fillConvexPoly} 画出蝴蝶结 $\to$ 先 \texttt{convexHull} \\
+被遮挡块尺寸系统性偏小 & 用 IoU 当损失 $\to$ 改成「召回（自己可见部分）$+$ 精度（所有块并集）」 \\
+z 系统性偏 $-10.5$\,mm & 不约束 z，被压住的块整块下滑 $\to$ 加堆叠约束 \\
+所有样本都是木色、块形状相同 & \texttt{mujoco.Renderer} 在构造时绑定 model，循环里只换 qpos $\to$ 每样本重建 renderer \\
+偏航角「误差 0.18$^\circ$」 & Nelder-Mead 未给初始单纯形，接近 0 的参数步长退化成 $2.5\times10^{-4}$，yaw 一帧未动 $\to$ 对 yaw 显式开步长 \\
+三角化分支从未执行 & \texttt{res = img.shape[-1]} 取到通道数 3 $\to$ 改 \texttt{shape[-2]} \\
+验证损失 NaN、\texttt{best.pt} 永不写 & 注意力门的 $-10^9$ 加性 bias 与 bool padding mask 混用，pad 行全屏蔽 $\to$ SDPA fastpath 出 NaN $\to$ padding 写进 bias $+$ \texttt{nan\_to\_num}；固化 \texttt{test\_gates.py} \\
+评估「检测质量」选了最保守的模型 & 用总损失早停，被 objectness BCE 主导 $\to$ 改按 val mIoU 早停 \\
+时间权重导致首帧权重为 0 & \texttt{frac**gamma} 原样 $\to$ 改 $1+(\text{gain}-1)\text{frac}^\gamma$ \\
+权重张量形状错误 & \texttt{[1,1,H]} 被广播到 xyz（3 vs 24）$\to$ 改 \texttt{[1,1,H,1]} \\
+角速度整体反号 & 由 rot6 重算时写成 $R_t^\top R_{t-1}$ $\to$ 改 $R_{t-1}^\top R_t$（自检抓到：误差 3.48\,rad $>$ 值域 1.74\,rad） \\
+丢帧把维数撑成 $[B,B,n,F]$ & \texttt{x[:, last]} 触发高级索引 $\to$ 改 \texttt{x[torch.arange(B), last]} \\
+11.9\,GB 显存/内存爆炸 & \texttt{load\_dets} 把 116\,469 个掩模读进内存 $\to$ 只存多边形、按帧惰性光栅化 \\
+单核评估 80 分钟 & 未并行 $\to$ 按样本 \texttt{multiprocessing}（48 进程）$\approx$ 6 分钟 \\
+日志被吞掉 & 脚本里 \texttt{| tail} 截断 tqdm $\to$ 去掉管道，全量落盘 \\
+文件被写坏 & PowerShell \texttt{*>} 写 UTF-16LE、\texttt{Set-Content -Encoding utf8} 加 BOM 并把中文变码 $\to$ 中文源码一律用编辑器写 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{补充结果}
+\label{app:extra}
+
+这一节收三张「正文里放不下、但读数字时需要」的表：阻尼基线的参数扫描、噪声注入的自检输出、以及观测窗扫描
+（后者是一张容易被误读成「信息量曲线」的表，我们在表注里写清了为什么不能那样读）。
+正文所有结论都不依赖这三张表，它们的作用是让读者能自己复核口径。
+
+\begin{table}[h]
+\caption{\textbf{\texttt{linear\_damped} 的 $\tau$ 扫描（平衡子集 1182 个倒塌样本，仅倒塌列）。}
+$\tau=0.4$\,s 是在 v1/v2 上定的，那时塔在 0.4\,s 内就停住了；v3 的运动时长中位数变成 1.15\,s，
+所以阻尼在这里\textbf{全是负作用}，真正的强基线是纯 \texttt{linear}。}
+\label{tab:tau}
+\centering
+\begin{tabular}{lrrrrrr}
+\toprule
+$\tau$ & 0.2 & 0.4 & 0.8 & 1.5 & 3.0 & $\infty$（纯 linear） \\
+\midrule
+@3\,s & 1.487 & 1.456 & 1.402 & 1.347 & 1.301 & \textbf{1.258} \\
+@6\,s & 1.489 & 1.457 & 1.401 & 1.333 & 1.270 & \textbf{1.340} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+读法：只有在 $\tau \to \infty$（退化成纯匀速外推）时误差才最低，也就是说在 v3 数据上「速度会衰减」这个先验
+是纯负担。这条结果同时解释了为什么 \texttt{linear\_last} 会在 \texttt{k7} 协议下炸到 2.78——
+它把一个正在下落的块的速度外推了 2.5 秒。
+
+\begin{table}[h]
+\caption{\textbf{噪声注入自检（全部通过才算实现正确）。} 这类自检的价值在于：它把「数据弄脏」这件事
+从「看起来对」变成「可验证」。}
+\label{tab:selftest}
+\centering
+\small
+\begin{tabular}{ll}
+\toprule
+检查项 & 实测 \\
+\midrule
+rot6 $\to$ $R$ 正交性 & 最大偏差 $2.38\times10^{-7}$ \\
+角速度还原 & 最大绝对误差 $1.19\times10^{-7}$\,rad（值域 1.741\,rad） \\
+\texttt{disp[0]} 最大绝对值 & $0.00$（应为 0） \\
+$\sigma=0.05$ 时的信噪比（中位） & 位置 2.0 / 速度 0.7 $\to$ 伤害 3 倍 \\
+$\rho=0$ vs $0.9$ 的速度噪声 & 0.107 vs 0.034（0.32$\times$） \\
+丢帧 0.5 时相邻帧相同比例 & 46.40\%（理论 $\approx0.5$） \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+这六项自检不是形式的：由 rot6 重算角速度时把相邻帧顺序写反（$R_t^\top R_{t-1}$ 而不是 $R_{t-1}^\top R_t$）
+这个 bug，就是被「角速度误差 3.48\,rad 超出值域 1.74\,rad」这一条抓出来的。物理上的不可能，
+比任何数值阈值都更适合当断言。
+
+\begin{table}[h]
+\caption{\textbf{观测窗扫描（固定 3.0\,s 目标时刻）。} \textbf{这张表不能读成「信息量曲线」}：
+观测窗变长时参考时刻也跟着后移，「提前量变短」与「该时刻之后本来就没多少运动」两个因素混在一起
+（1.5\,s 观测只预测 1.42\,s，而且那时 97\% 的塔已静止）。隔离信息量的实验见表~\ref{tab:info}。}
+\label{tab:obsweep}
+\centering
+\begin{tabular}{rrrrr}
+\toprule
+观测窗 & 帧数 & 参考时刻 & 3.0\,s 仅倒塌 & \texttt{persistence} \\
+\midrule
+0.25\,s & 4 & 0.17\,s & 0.547 & 1.757 \\
+0.50\,s & 7 & 0.42\,s & 0.467 & 1.323 \\
+1.00\,s & 13 & 0.92\,s & 0.201 & 0.458 \\
+1.50\,s & 19 & 1.42\,s & \textbf{0.056} & 0.109 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+最后一行值得单独提醒：1.50\,s 观测窗下误差只有 0.056，看起来像「模型突然变强了」，
+实际上是因为那时 97\% 的塔已经完全静止，剩下的目标本身就接近零。判断「模型是否变强」只能用提前量相同的比较
+（表~\ref{tab:info}），不能用这张表。
+
+\subsection*{产物位置}
+
+为便于复核与后续制作幻灯片，本报告涉及的全部产物都在 \texttt{Project/work/} 下：
+数据与缓存在 \texttt{data/}（原始样本 \texttt{v3\_scale3}、\texttt{v4\_big}、\texttt{v5\_tall*}，
+张量缓存 \texttt{cache/*.npz}，感知产物 \texttt{perc5\_v3/}），每个训练 run 在 \texttt{runs/<名字>/}
+（\texttt{best.pt}、\texttt{history.json}、\texttt{eval\_test.json}、\texttt{splits.json}），
+代码在 \texttt{seqpred/}，图为 \texttt{figs/}，本报告的源文件与生成的 PDF 在 \texttt{report/}。
+所有正文数字都能在这些 JSON 或 md 中直接查到；附录~\ref{app:repro} 的命令可以重放其中绝大部分。
+

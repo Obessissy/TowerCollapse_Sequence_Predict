@@ -1,0 +1,92 @@
+{
+ "schema_version": "towercollapse-mj-1",
+ "sample_id": "tc_200002",
+ "blocks": [
+  {
+   "id": "b00_0",
+   "layer": 0,
+   "dimensions_m": [
+    0.2581025089368004,
+    0.2539267093634347,
+    0.19795068783267872
+   ],
+   "position_m": [
+    0.0,
+    0.0,
+    0.09897534391633936
+   ],
+   "yaw_rad": -0.0008863350616045018
+  },
+  {
+   "id": "b01_0",
+   "layer": 1,
+   "dimensions_m": [
+    0.2465824724359346,
+    0.24241155051287008,
+    0.18659929254692376
+   ],
+   "position_m": [
+    -0.020871165176297182,
+    -0.02348378477752052,
+    0.2912503341061406
+   ],
+   "yaw_rad": 0.06593576489721018
+  },
+  {
+   "id": "b02_0",
+   "layer": 2,
+   "dimensions_m": [
+    0.30863512927411085,
+    0.2540874923010722,
+    0.16177772642791902
+   ],
+   "position_m": [
+    0.08706449825518105,
+    -0.0899463007941976,
+    0.46543884359356197
+   ],
+   "yaw_rad": 0.06347998269198761
+  },
+  {
+   "id": "b03_0",
+   "layer": 3,
+   "dimensions_m": [
+    0.23790773493323358,
+    0.21613730279973214,
+    0.17668726547303482
+   ],
+   "position_m": [
+    0.060896770514975385,
+    -0.022051117041055154,
+    0.6346713395440389
+   ],
+   "yaw_rad": 0.1043867720759767
+  }
+ ],
+ "physical_profile": {
+  "material": "wood",
+  "density_kg_m3": 600.0,
+  "block_friction": 0.5,
+  "ground_friction": 0.41782376580678676
+ },
+ "gravity_m_s2": 11.71207978884879,
+ "tier": "medium",
+ "layers": 4,
+ "n_blocks": 4,
+ "stress_design_param": 0.5760255765054728,
+ "block_mass_kg": [
+  7.784044279844039,
+  6.69234583037664,
+  7.612046787921062,
+  5.451279874503092
+ ],
+ "physics": {
+  "engine": "mujoco",
+  "version": "4.0.1",
+  "state_fps": 60,
+  "image_fps": 12,
+  "observation_s": 10.0,
+  "collision": "box-box, condim=3"
+ },
+ "note": "Initial geometry and declared physical conditions only. No future state, label or generator outcome included."
+}

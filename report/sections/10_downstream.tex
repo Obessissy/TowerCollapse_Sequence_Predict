@@ -1,0 +1,118 @@
+\section{下游应用：推理接口与放置决策}
+\label{sec:downstream}
+
+预测模型如果不能被别人用上，就只是一个实验。这一节记录两件交付物，以及它们的自检与边界。
+组内的任务三（放置规划）用的是\textbf{真值状态}输入——他们手里是 MuJoCo 的精确状态，
+不需要经过我们的视觉管线；视觉那一条是为了评估「真实感知下掉多少分」。
+
+\subsection{推理接口：与训练缓存逐位对拍}
+
+接口 \texttt{infer\_api.Predictor} 的输入是 \texttt{spec}（几何与物理条件）与 \texttt{qpos\_primary}
+$[601,7n]$（60\,Hz、10\,s 的完整轨迹），输出是
+\begin{verbatim}
+out['pos']      # [H, n, 3]  未来每帧、每块的世界坐标中心
+out['rotvec']   # [H, n, 3]  旋转向量（rad）
+out['t']        # [H]        时间（秒），从 1.08 s 起
+out['collapse'] # float      整塔在 6 秒内会塌的概率
+out['mask']     # [n]        全 True
+\end{verbatim}
+
+接口实现上最危险的地方不是模型，而是\textbf{特征组装的复现}：只要 static/obs/adj/edge\_feat 的组装
+与训练缓存有一处不一致，预测会\textbf{静默地}错——不报错，只是不准。所以我们把「逐位对拍」做成了
+自检命令：
+
+\begin{verbatim}
+python infer_api.py --ckpt ../runs/p7emp_s0/best.pt --selftest --demo
+# 正确输出：static / obs / adj / edge_feat 四项 最大绝对差 0.000e+00
+\end{verbatim}
+
+延迟：单次前向（1 个候选、24 帧）\textbf{CPU 约 10\,ms、GPU 约 2\,ms}（1.4M 参数）。
+9 个候选约 20\,ms，远快于 MuJoCo 在线 rollout（0.35--0.45\,s/条），所以规划器可以拿它当先验剪枝，
+再对少数候选做精确验证。
+
+精度（同一测试集 395 例，误差 $/$ 最短边，需要换算到组内口径时请看表~\ref{tab:apiacc}）：
+真值状态输入下 3 秒 \textbf{0.1362}、6 秒 0.1689；真实视觉输入下 3 秒 \textbf{0.1517}、6 秒 0.1634。
+参照 \texttt{persistence} 的 0.4575 / 0.3348，\textbf{比它好 60\% 以上}。
+
+\begin{table}[t]
+\caption{\textbf{接口精度（任务三方用第一列）。} 任务三的规划器拿到的是真值状态，
+所以它看到的是 0.1362（3 秒）与 0.1689（6 秒）。}
+\label{tab:apiacc}
+\centering
+\begin{tabular}{lrr}
+\toprule
+预测时程 & 干净真值状态输入 & 真实视觉输入 \\
+\midrule
+3 秒（\texttt{p7emp\_s0}） & \textbf{0.1362} & 0.1517 \\
+6 秒（\texttt{k73\_g2\_p7emp\_s0}） & 0.1689 & \textbf{0.1634} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+接口文档里我们写清了四条失效条件，因为下游最容易被高数字误导：
+(i) 超出训练分布（训练塔 3--10 块、边长 0.16--0.20\,m 的方形块）时不可信；
+(ii) 只用于 6 秒内——6 秒后误差走平是因为塔已经塌完静止；
+(iii) \texttt{collapse} 是分类辅助头，不是校准过的概率；(iv) 不要用它替代 MuJoCo，
+它是加速器/先验，物理精确性永远以仿真为准。
+
+\subsection{候选放置打分器}
+
+规划场景：给定一座塔与九个候选放置方案，判断哪个不会塌。打分器的做法是
+「\textbf{每个候选只跑 1.0\,s 仿真}（观测窗，13 帧）$\to$ 模型预测未来 3\,s $\to$
+风险分 $=0.7\times p_{\text{collapse}}+0.3\times$ 归一化预测最大位移 $\to$ 排序」。
+只有观测窗口用仿真器，之后交给模型。
+
+\begin{table}[t]
+\caption{\textbf{放置决策（40 塔 $\times$ 9 候选 $=$ 360 个候选，真值会塌 120 个）。}
+模型的辅助分类头 AUC 0.9938；「只按设计偏移量 $u$ 排序」只有 0.6403，几何支撑裕度基线 0.57--0.61。}
+\label{tab:score}
+\centering
+\begin{tabular}{lr}
+\toprule
+打分器 & AUC \\
+\midrule
+\textbf{模型 $p_{\text{collapse}}$（辅助头）} & \textbf{0.9938} \\
+模型 预测最大位移 & 0.9374 \\
+只按设计偏移量 $u$ 排序 & 0.6403 \\
+基线：几何支撑裕度 \texttt{margin\_top} & 0.6115 \\
+基线：\texttt{margin\_all} & 0.5734 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+每塔推荐命中 \textbf{40/40}（本来存在安全方案的塔，推荐里都包含安全方案）。耗时：40 塔 / 360 候选
+约 6 分钟（单核 CPU）。
+
+\textbf{一个必须做的自查。} 静态特征里包含 \texttt{stress\_design\_param}，在这个基准里就等于候选的偏移量
+$u$——而 $u$ 本身就是决定危险程度的旋钮。所以高 AUC 有可能只是「模型读到了 $u$」，
+那对规划器毫无价值（规划器自己就知道 $u$）。两项检查都否定了这个担心：
+
+\begin{table}[t]
+\caption{\textbf{「模型是不是在读设计参数」的自查。} 只按 $u$ 排序的 AUC 是 0.6403，
+远低于模型的 0.9938；而在\textbf{同一 $u$ 档内部}，模型仍能把安全与危险完全分开。}
+\label{tab:uleak}
+\centering
+\begin{tabular}{lr}
+\toprule
+检查 & AUC \\
+\midrule
+只按 $u$ 排序 & 0.6403（模型 0.9938） \\
+同一 $u$ 档：$u=0.00$ & \textbf{1.0000} \\
+同一 $u$ 档：$u=0.55$ & \textbf{1.0000} \\
+同一 $u$ 档：$u=0.90$ & \textbf{0.9873} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+结论：模型在固定 $u$ 下仍能区分安全与危险，用的是几何与状态，不是只读了 $u$。
+
+\subsection{适用边界}
+
+四条必须写进交付文档的边界：(i) \textbf{这是分布内结果}——基准塔与训练塔来自同一个生成器、
+标签定义一致，它证明「模型可当规划先验」，不证明对全新塔设计也成立；
+(ii) \texttt{p\_collapse} 用的辅助分类头，训练标签就是 \texttt{collapse\_by\_6s}，与基准标签同定义，
+这是正当的同任务使用，不是标签泄漏；(iii) 它\textbf{不替代精确仿真}，只用于剪枝；
+(iv) 观测窗用的是真值仿真；若规划器只有感知状态，误差会再叠加一个 $+11\%$（3\,s）的感知代价。
+
+仍可改进的地方：两个几何基线偏弱（0.57--0.61），若要和强基线比，应补一个「支撑裕度 $+$ 重心投影」
+的解析式打分器；另外目前一次只吃一个候选，批量推理可以再快一个数量级。

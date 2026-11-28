@@ -1,0 +1,84 @@
+% =====================================================================
+%  TowerCollapse -- 塔的序列预测（子任务二）
+%  Compile with XeLaTeX (not pdfLaTeX):
+%     xelatex main -> bibtex main -> xelatex main -> xelatex main
+% =====================================================================
+\documentclass{article}
+\PassOptionsToPackage{numbers,compress}{natbib}
+\usepackage[final]{template22}
+\input{config.tex}
+
+% 让 cleveref 的交叉引用与中文图题/表题保持一致
+\crefname{figure}{图}{图}
+\Crefname{figure}{图}{图}
+\crefname{table}{表}{表}
+\Crefname{table}{表}{表}
+\crefname{section}{节}{节}
+\Crefname{section}{节}{节}
+\crefname{equation}{式}{式}
+\Crefname{equation}{式}{式}
+\renewcommand{\tablename}{表}
+\renewcommand{\figurename}{图}
+\renewcommand{\refname}{参考文献}
+\renewcommand{\abstractname}{摘要}
+\renewcommand{\appendixname}{附录}
+
+% 表格与示意图
+\usepackage{tikz}
+\usepackage{etoolbox}
+\usetikzlibrary{arrows.meta}
+
+% 表多且列宽参差：统一用小一号字，避免个别表格超出正文宽度
+\AtBeginEnvironment{table}{\small}
+
+\newcommand{\tabhead}[1]{\textbf{#1}}
+
+\title{从像素到未来状态：积木塔倒塌的秒级序列预测与感知链路}
+
+\author{%
+  张心一\thanks{学号 2300015880。课程项目 TowerCollapse 子任务二「塔的序列预测」。} \\
+}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+本报告研究一个具体而困难的问题：给定一座积木塔最初一秒的观测，预测未来三到六秒内每一块的位置与朝向。
+这是「瓦砾清理」类机器人任务在感知与规划之间缺失的一环——高层规划需要知道「现在推一下会塌成什么样」，
+而完整物理仿真的代价又太高。我们从零搭建了一条可复现的研究链路：用 MuJoCo 生成两万余条带双分支标签的
+倒塌轨迹，建立以「每块最短边」为单位的归一化位移指标，训练一个一百四十一万参数、块序等变的
+Block-Transformer 作为主干，然后对架构、目标函数、训练分布、感知前端与任务表述五类杠杆逐条做了预注册的
+对照实验。主结论有三点。第一，在真实状态输入下，模型把测试集倒塌子集的误差降到 0.2014（块最短边为单位），
+是持久性基线的 2.3 分之一；但误差曲线在六秒内走平且不发散，说明任务的长时程部分并不难。第二，
+七条看似合理的改进机制（容量、数据、时间重加权、刚体结构损失、倒塌模式头、接触图监督、观测历史长度）
+在固定测试集上全部与基线持平或更差，其中两条在信息论意义上与重构误差同源、必然无效；扩大容量只能换来
+更差的泛化，数据收益服从 $ \mathrm{err} \propto N^{-0.096} $ 的幂律，把误差减半需要约三个数量级的样本。
+第三，真正有效的杠杆都在别处：在观测噪声下重训把最坏退化从 7.0 倍压到 1.3 倍（单次干预降低误差 41\%--55\%，
+是全部实验里收益最大的一步）；把感知前端从「掩模质心三角化 + 纯偏航角」换成「检测—跨视角对应—跨帧串号—
+外观头」之后，端到端误差从 0.2700 降到 0.1517，把感知代价从 $+128\%$ 压到 $+11\%$，而动力学模型一次都没有重训。
+此外我们用局部扰动测出了任务的内禀不确定性（短塔 0.0048、高塔 0.1619），据此说明现有误差主要来自模型而非
+物理随机性；但该估计依赖单峰条件分布的假设，我们未能区分单峰与多峰两种情形，这是本工作最重要的未决问题。
+\end{abstract}
+
+\input{sections/01_intro}
+\input{sections/02_related}
+\input{sections/03_task_data}
+\input{sections/04_method}
+\input{sections/05_main}
+\input{sections/06_arch_ablation}
+\input{sections/07_noise}
+\input{sections/08a_perceive}
+\input{sections/08b_perceive}
+\input{sections/09_scale}
+\input{sections/10_downstream}
+\input{sections/11_wan}
+\input{sections/12_discussion}
+\input{sections/13_conclusion}
+
+\bibliographystyle{plainnat}
+\bibliography{reference}
+
+\appendix
+\input{sections/appendix}
+
+\end{document}

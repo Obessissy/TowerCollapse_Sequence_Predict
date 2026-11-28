@@ -1,0 +1,107 @@
+% Common packages
+% ============================================================
+% NOTE: this is a Chinese-enabled variant of the course config.tex.
+% Differences from the original:
+%   * `inputenc` is dropped -- with XeLaTeX the input encoding is always UTF-8;
+%   * `fontenc` with T1/ftmd* is dropped -- under XeLaTeX fonts are selected
+%     through fontspec (ctex loads fontspec and xeCJK for us);
+%   * the CTAN `times` package is replaced by \setmainfont{Times New Roman},
+%     which is the XeLaTeX-idiomatic way to get the same Latin typeface.
+% Everything else is unchanged, so the layout matches the course template.
+% Compile with XeLaTeX (not pdfLaTeX).
+% ============================================================
+\usepackage{ctex}
+\setmainfont{Times New Roman}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{amsmath,amssymb,mathbbol}
+% \usepackage{algorithmic}
+% \usepackage[linesnumbered,ruled,vlined]{algorithm2e}
+\usepackage{acronym}
+\usepackage{enumitem}
+\usepackage[pagebackref=true,breaklinks=true,colorlinks]{hyperref}
+\usepackage{balance}
+\usepackage{xspace}
+\usepackage{setspace}
+\usepackage[skip=3pt,font=small]{subcaption}
+\usepackage[skip=3pt,font=small]{caption}
+\usepackage[dvipsnames]{xcolor}
+\usepackage[capitalise]{cleveref}
+\usepackage{booktabs,tabularx,colortbl,multirow,array,makecell}
+% \usepackage{overpic,wrapfig}
+
+\usepackage{fancyhdr}
+\hypersetup{pdfencoding=auto,colorlinks=true,allcolors=black}
+\renewcommand{\headrulewidth}{0.5pt}
+\renewcommand{\footrulewidth}{0pt}
+\fancyhf{}
+\fancyhead[C]{}
+\fancyhead[C]{}
+\fancyfoot[C]{\thepage}
+
+% Handy shorthand
+% NOTE: the original template used
+%     \makeatletter \DeclareRobustCommand\onedot{\futurelet\@let@token\@onedot}
+%     \def\@onedot{...} ... \makeatother
+% which is fragile: it depends on the `@` catcode and on a helper that is only
+% reachable through \makeatletter. Combined with ctex/xeCJK the helper resolved
+% to an undefined control sequence, and the leftover tokens made TeX report
+% "Missing \begin{document}" at the next \def. These are only typographic sugar,
+% so we define them plainly with \newcommand instead. \onedot is kept as a
+% harmless robust helper in case anything else references it.
+\DeclareRobustCommand\onedot{\xspace}
+\providecommand{\eg}{\emph{e.g}\onedot}
+\providecommand{\Eg}{\emph{E.g}\onedot}
+\providecommand{\ie}{\emph{i.e}\onedot}
+\providecommand{\Ie}{\emph{I.e}\onedot}
+\providecommand{\cf}{\emph{c.f}\onedot}
+\providecommand{\Cf}{\emph{C.f}\onedot}
+\providecommand{\etc}{\emph{etc}\onedot}
+\providecommand{\vs}{\emph{vs}\onedot}
+\providecommand{\wrt}{w.r.t\onedot}
+\providecommand{\dof}{d.o.f\onedot}
+\providecommand{\etal}{\emph{et al}\onedot}
+
+\definecolor{gray}{gray}{0.9}
+
+% Handy math ops
+\DeclareMathOperator*{\argmax}{arg\,max}
+\DeclareMathOperator*{\argmin}{arg\,min}
+\newcommand{\norm}[1]{\left\Vert #1 \right\Vert}
+
+% % Spacing
+\frenchspacing
+% \medmuskip=2mu   % reduce spacing around binary operators
+% \thickmuskip=3mu % reduce spacing around relational operators
+% \setlength{\abovedisplayskip}{3pt}
+% \setlength{\belowdisplayskip}{3pt}
+% \setlength{\abovecaptionskip}{3pt}
+% \setlength{\belowcaptionskip}{3pt}
+\setlength\floatsep{0.5\baselineskip plus 3pt minus 2pt}
+\setlength\textfloatsep{0.5\baselineskip plus 3pt minus 2pt}
+\setlength\dbltextfloatsep{0.5\baselineskip plus 3pt minus 2pt}
+\setlength\intextsep{0.5\baselineskip plus 3pt minus 2pt}
+
+\makeatletter
+\renewcommand{\paragraph}{%
+  \@startsection{paragraph}{4}%
+  {\z@}{0ex \@plus 0ex \@minus 0ex}{-1em}%
+  {\hskip\parindent\normalfont\normalsize\bfseries}%
+}
+\makeatother
+
+% Graphics path
+\graphicspath{{figures/}}
+
+% Clever references
+\crefname{algorithm}{Alg.}{Algs.}
+\Crefname{algorithm}{Algorithm}{Algorithms}
+\crefname{section}{Sec.}{Secs.}
+\Crefname{section}{Section}{Sections}
+\crefname{table}{Tab.}{Tabs.}
+\Crefname{table}{Table}{Tables}
+\crefname{figure}{Fig.}{Fig.}
+\Crefname{figure}{Figure}{Figure}
+
+% Acronym
+\acrodef{pku}[PKU]{Peking University}
