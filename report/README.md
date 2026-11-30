@@ -26,13 +26,15 @@ xelatex -interaction=nonstopmode main.tex
 | `config.tex` `template22.sty` | 课程模板（中文变体，抄自 `D:\大四上\AIDR\hw\report\`） |
 | `reference.bib` | 18 条参考文献 |
 | `figures/*.png` | 十张图（见下） |
+| `figures/equations/eq_*.png` | 14 条公式（真 LaTeX 排版，供幻灯片用） |
 
-## 2. 图：两个脚本
+## 2. 图与公式：三个脚本
 
 | 脚本 | 产出 | 数据来源 |
 |---|---|---|
 | `make_paper_figures.py` | `fig1`–`fig7`：阶梯、曲线、块数、幂律、敏感性、机制、六秒 | `work/runs/*.json` |
 | `make_tower_figures.py` | `fig8_towers`（短塔）、`fig9_tall`（高塔）、`fig10_views`（五视角+掩模） | 本机 MuJoCo 渲染 + `work/data/perc5_v3` |
+| `make_equations.py` | `figures/equations/eq_*.png`（14 条公式，latex + dvipng，500 dpi 透明底） | 本文件 `EQUATIONS` 字典 |
 
 改图之后先跑对应脚本，再编译三遍（交叉引用要两遍才稳）。
 
@@ -42,7 +44,9 @@ PPT 由内容稿**自动生成**，不要手工改 pptx：
 
 ```powershell
 cd D:\大四上\Cognitive_Reasoning\Project\work\report
-C:\ProgramData\anaconda3\python.exe make_pptx_deck.py
+C:\ProgramData\anaconda3\python.exe make_equations.py            # 公式图（改了公式才要跑）
+C:\ProgramData\anaconda3\python.exe make_pptx_deck.py            # 51 页详解版
+C:\ProgramData\anaconda3\python.exe make_pptx_deck.py --preset 29  # 35 页含公式版
 ```
 
 - 内容源：`幻灯片_内容稿_详细版.md`（51 页，每页给标题/画面/正文/备注/页脚）

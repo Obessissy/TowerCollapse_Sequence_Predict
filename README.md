@@ -59,8 +59,8 @@ tower-seqpred/
 ├── seqpred/                 研究代码（97 个脚本：数据生成、缓存、训练、评测、感知、消融）
 ├── weights/                 四个权重（各 5.4 MB）
 ├── samples/                 两个样例（spec.json + trajectory.npz + labels.json）
-├── report/                  LaTeX 源码 + main.pdf（56 页）+ 十张图 + 出图脚本
-├── slides/                  51 页讲解稿（内容源 + pptx）
+├── report/                  LaTeX 源码 + main.pdf（56 页）+ 十一张图 + 出图/出公式脚本
+├── slides/                  讲解稿两版：35 页含公式版、51 页详解版（内容源 + pptx）
 └── docs/                    数据口径、指标定义、打分器说明、历史结果总览
 ```
 

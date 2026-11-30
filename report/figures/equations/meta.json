@@ -1,0 +1,128 @@
+{
+  "metric": {
+    "file": "eq_metric.png",
+    "px": [
+      1497,
+      124
+    ],
+    "dpi": 500,
+    "latex": "$\\mathrm{pos\\_err}(t)=\\frac{1}{|\\mathcal S|}\\sum_{s\\in\\mathcal S}\\frac{1}{|\\mathcal B_s|} \\sum_{b\\in\\mathcal B_s}\\frac{\\lVert \\hat p_b(t)-p_b(t)\\rVert}{\\min(w_b,d_b,h_b)}$"
+  },
+  "rot": {
+    "file": "eq_rot.png",
+    "px": [
+      1671,
+      115
+    ],
+    "dpi": 500,
+    "latex": "$\\mathrm{rot\\_err}(t)=\\frac{1}{|\\mathcal S|}\\sum_{s}\\frac{1}{|\\mathcal B_s|}\\sum_{b} 2\\arccos\\bigl\\lvert\\langle \\hat q_b(t),\\,q_b(t)\\rangle\\bigr\\rvert$"
+  },
+  "geom": {
+    "file": "eq_geom.png",
+    "px": [
+      2651,
+      84
+    ],
+    "dpi": 500,
+    "latex": "$w\\in[0.075,0.135]\\cdot s,\\qquad d\\in[0.78,1.00]\\cdot w,\\qquad h\\in[0.60,1.00]\\cdot\\min(w,d)$"
+  },
+  "token": {
+    "file": "eq_token.png",
+    "px": [
+      1988,
+      99
+    ],
+    "dpi": 500,
+    "latex": "$h_{i,k}=\\mathrm{MLP}_{\\mathrm{state}}\\bigl(\\mathrm{obs}_{k,i}\\bigr) +\\mathrm{Fourier}(t_k)+\\mathrm{MLP}_{\\mathrm{static}}\\bigl(\\mathrm{static}_i\\bigr)$"
+  },
+  "arch": {
+    "file": "eq_arch.png",
+    "px": [
+      2134,
+      149
+    ],
+    "dpi": 500,
+    "latex": "$c_i=\\mathrm{BlockAttn}\\Bigl(\\operatorname*{Pool}_{k=1..13} h_{i,k}\\Bigr), \\qquad \\hat y_{i,t}=\\mathrm{Dec}\\bigl(q_{i,t},\\,\\{c_j\\}_{j=1}^{n}\\bigr)$"
+  },
+  "loss": {
+    "file": "eq_loss.png",
+    "px": [
+      2656,
+      338
+    ],
+    "dpi": 500,
+    "latex": "$\\mathcal L=\\underbrace{\\frac{1}{|B|}\\sum_b\\frac{1}{H}\\sum_h w_h \\frac{\\lVert\\hat p-p\\rVert_1}{\\mathrm{edge}}}_{\\mathrm{position}} +\\lambda_r\\underbrace{\\frac{1}{|B|}\\sum_b\\frac{1}{H}\\sum_h 2\\arccos\\lvert\\langle\\hat q,q\\rangle\\rvert}_{\\mathrm{rotation}} +\\lambda_{\\mathrm{aux}}\\,\\mathcal L_{\\mathrm{aux}}$"
+  },
+  "timew": {
+    "file": "eq_timew.png",
+    "px": [
+      1461,
+      103
+    ],
+    "dpi": 500,
+    "latex": "$w_h=1+(g-1)\\left(\\frac{h}{H}\\right)^{\\gamma}, \\qquad \\frac{1}{H}\\sum_h w_h = 1$"
+  },
+  "noise": {
+    "file": "eq_noise.png",
+    "px": [
+      2244,
+      100
+    ],
+    "dpi": 500,
+    "latex": "$v_t=\\Delta p_t-\\Delta p_{t-1}\\ \\Longrightarrow\\ \\sigma_v=\\sqrt{2}\\,\\sigma, \\qquad \\varepsilon_t=\\rho\\,\\varepsilon_{t-1}+\\sqrt{1-\\rho^{2}}\\,\\eta_t$"
+  },
+  "ode": {
+    "file": "eq_ode.png",
+    "px": [
+      2062,
+      98
+    ],
+    "dpi": 500,
+    "latex": "$\\dot s=f_\\theta(s,c),\\quad s=(\\Delta p,\\,v,\\,q,\\,\\omega),\\quad \\dot p=v,\\quad \\dot q=\\tfrac12\\,[0,\\omega]\\otimes q$"
+  },
+  "iou": {
+    "file": "eq_iou.png",
+    "px": [
+      1909,
+      263
+    ],
+    "dpi": 500,
+    "latex": "$\\mathcal L=\\underbrace{\\bigl(1-\\mathrm{IoU}(\\mathrm{box}_v,M_v)\\bigr)}_{\\mathrm{recall}} +\\underbrace{\\Bigl(1-\\mathrm{IoU}\\bigl(\\mathrm{box}_v,\\textstyle\\bigcup_k M_{k,v}\\bigr)\\Bigr)}_{\\mathrm{precision}}$"
+  },
+  "proj": {
+    "file": "eq_proj.png",
+    "px": [
+      1249,
+      100
+    ],
+    "dpi": 500,
+    "latex": "$u=f\\cdot\\frac{x}{-z}+\\frac{W}{2},\\qquad v=\\frac{H}{2}-f\\cdot\\frac{y}{-z}$"
+  },
+  "power": {
+    "file": "eq_power.png",
+    "px": [
+      3075,
+      88
+    ],
+    "dpi": 500,
+    "latex": "$\\mathrm{err}=1.079\\cdot N^{-0.096} \\qquad\\Longrightarrow\\qquad 0.4141\\ (N=20\\,839),\\ 0.4421\\ (10\\,920),\\ 0.4672\\ (5\\,944)$"
+  },
+  "risk": {
+    "file": "eq_risk.png",
+    "px": [
+      1900,
+      323
+    ],
+    "dpi": 500,
+    "latex": "$\\mathrm{risk}=\\underbrace{0.7\\,p_{\\mathrm{collapse}}}_{\\mathrm{model}} +\\underbrace{0.3\\,\\frac{\\max_h\\lVert \\hat p_h-p_0\\rVert/\\mathrm{edge}} {\\max_{\\mathrm{cand}}\\bigl(\\max_h\\lVert\\hat p_h-p_0\\rVert/\\mathrm{edge}\\bigr)}}_{\\mathrm{displacement}}$"
+  },
+  "sens": {
+    "file": "eq_sens.png",
+    "px": [
+      744,
+      168
+    ],
+    "dpi": 500,
+    "latex": "$\\Delta(t)=\\frac{\\bigl\\lVert p^{(1)}(t)-p^{(2)}(t)\\bigr\\rVert}{\\mathrm{edge}}$"
+  }
+}

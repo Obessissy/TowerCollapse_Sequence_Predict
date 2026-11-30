@@ -107,8 +107,7 @@ def fig3_blocks():
     ax.set_xlabel('块数')
     ax.set_ylabel('位移误差（对数刻度）')
     ax.legend(fontsize=10, loc='center left')
-    ax.text(0.44, 0.06, '红色标注为样本量不足十二的档位', transform=ax.transAxes,
-            fontsize=9, color='#b45f5f')
+    # 注：档位样本量的说明写在图注里，图内不再重复（避免压住曲线）
     fig.tight_layout()
     fig.savefig(OUT / 'fig3_blocks.png')
     plt.close(fig)
