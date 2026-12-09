@@ -1,0 +1,328 @@
+{
+ "towers": 40,
+ "candidates": 360,
+ "collapse_rate": 0.3333333333333333,
+ "by_u": {
+  "0.00": {
+   "n": 40,
+   "collapse": 0.125
+  },
+  "0.55": {
+   "n": 160,
+   "collapse": 0.28125
+  },
+  "0.90": {
+   "n": 160,
+   "collapse": 0.4375
+  }
+ },
+ "u90_worst": true,
+ "baseline_com_margin_top": {
+  "auc": 0.6127256944444445,
+  "n_pos": 120,
+  "n_pos_label": "会倒",
+  "n_neg": 240
+ },
+ "baseline_com_margin_all": {
+  "auc": 0.5729340277777778,
+  "n_pos": 120
+ },
+ "per_tower": [
+  {
+   "tid": 0,
+   "layers": 4,
+   "tier": "medium",
+   "n": 9,
+   "collapse": 7
+  },
+  {
+   "tid": 1,
+   "layers": 3,
+   "tier": "simple",
+   "n": 9,
+   "collapse": 2
+  },
+  {
+   "tid": 2,
+   "layers": 4,
+   "tier": "medium",
+   "n": 9,
+   "collapse": 4
+  },
+  {
+   "tid": 3,
+   "layers": 3,
+   "tier": "medium",
+   "n": 9,
+   "collapse": 2
+  },
+  {
+   "tid": 4,
+   "layers": 3,
+   "tier": "simple",
+   "n": 9,
+   "collapse": 1
+  },
+  {
+   "tid": 5,
+   "layers": 3,
+   "tier": "simple",
+   "n": 9,
+   "collapse": 3
+  },
+  {
+   "tid": 6,
+   "layers": 3,
+   "tier": "simple",
+   "n": 9,
+   "collapse": 2
+  },
+  {
+   "tid": 7,
+   "layers": 4,
+   "tier": "complex",
+   "n": 9,
+   "collapse": 5
+  },
+  {
+   "tid": 8,
+   "layers": 3,
+   "tier": "medium",
+   "n": 9,
+   "collapse": 4
+  },
+  {
+   "tid": 9,
+   "layers": 3,
+   "tier": "simple",
+   "n": 9,
+   "collapse": 2
+  },
+  {
+   "tid": 10,
+   "layers": 3,
+   "tier": "simple",
+   "n": 9,
+   "collapse": 7
+  },
+  {
+   "tid": 11,
+   "layers": 3,
+   "tier": "simple",
+   "n": 9,
+   "collapse": 2
+  },
+  {
+   "tid": 12,
+   "layers": 3,
+   "tier": "medium",
+   "n": 9,
+   "collapse": 2
+  },
+  {
+   "tid": 13,
+   "layers": 3,
+   "tier": "simple",
+   "n": 9,
+   "collapse": 4
+  },
+  {
+   "tid": 14,
+   "layers": 3,
+   "tier": "medium",
+   "n": 9,
+   "collapse": 3
+  },
+  {
+   "tid": 15,
+   "layers": 4,
+   "tier": "medium",
+   "n": 9,
+   "collapse": 7
+  },
+  {
+   "tid": 16,
+   "layers": 3,
+   "tier": "simple",
+   "n": 9,
+   "collapse": 2
+  },
+  {
+   "tid": 17,
+   "layers": 3,
+   "tier": "simple",
+   "n": 9,
+   "collapse": 2
+  },
+  {
+   "tid": 18,
+   "layers": 3,
+   "tier": "simple",
+   "n": 9,
+   "collapse": 1
+  },
+  {
+   "tid": 19,
+   "layers": 3,
+   "tier": "simple",
+   "n": 9,
+   "collapse": 2
+  },
+  {
+   "tid": 20,
+   "layers": 4,
+   "tier": "complex",
+   "n": 9,
+   "collapse": 2
+  },
+  {
+   "tid": 21,
+   "layers": 3,
+   "tier": "medium",
+   "n": 9,
+   "collapse": 2
+  },
+  {
+   "tid": 22,
+   "layers": 3,
+   "tier": "simple",
+   "n": 9,
+   "collapse": 3
+  },
+  {
+   "tid": 23,
+   "layers": 4,
+   "tier": "medium",
+   "n": 9,
+   "collapse": 7
+  },
+  {
+   "tid": 24,
+   "layers": 3,
+   "tier": "simple",
+   "n": 9,
+   "collapse": 1
+  },
+  {
+   "tid": 25,
+   "layers": 4,
+   "tier": "medium",
+   "n": 9,
+   "collapse": 4
+  },
+  {
+   "tid": 26,
+   "layers": 3,
+   "tier": "simple",
+   "n": 9,
+   "collapse": 5
+  },
+  {
+   "tid": 27,
+   "layers": 3,
+   "tier": "simple",
+   "n": 9,
+   "collapse": 2
+  },
+  {
+   "tid": 28,
+   "layers": 3,
+   "tier": "simple",
+   "n": 9,
+   "collapse": 1
+  },
+  {
+   "tid": 29,
+   "layers": 4,
+   "tier": "medium",
+   "n": 9,
+   "collapse": 1
+  },
+  {
+   "tid": 30,
+   "layers": 3,
+   "tier": "simple",
+   "n": 9,
+   "collapse": 1
+  },
+  {
+   "tid": 31,
+   "layers": 5,
+   "tier": "complex",
+   "n": 9,
+   "collapse": 2
+  },
+  {
+   "tid": 32,
+   "layers": 4,
+   "tier": "medium",
+   "n": 9,
+   "collapse": 4
+  },
+  {
+   "tid": 33,
+   "layers": 3,
+   "tier": "medium",
+   "n": 9,
+   "collapse": 4
+  },
+  {
+   "tid": 34,
+   "layers": 3,
+   "tier": "medium",
+   "n": 9,
+   "collapse": 1
+  },
+  {
+   "tid": 35,
+   "layers": 3,
+   "tier": "medium",
+   "n": 9,
+   "collapse": 1
+  },
+  {
+   "tid": 36,
+   "layers": 4,
+   "tier": "medium",
+   "n": 9,
+   "collapse": 2
+  },
+  {
+   "tid": 37,
+   "layers": 3,
+   "tier": "simple",
+   "n": 9,
+   "collapse": 8
+  },
+  {
+   "tid": 38,
+   "layers": 4,
+   "tier": "medium",
+   "n": 9,
+   "collapse": 1
+  },
+  {
+   "tid": 39,
+   "layers": 3,
+   "tier": "simple",
+   "n": 9,
+   "collapse": 4
+  }
+ ],
+ "branch_agree_rate": 1.0,
+ "stats": {
+  "base_tried": 132,
+  "base_unstable": 68,
+  "base_rejected": 0,
+  "tower_no_signal": 24,
+  "cand_invalid": 0
+ },
+ "substeps": 8,
+ "branches": 1,
+ "layers_range": [
+  3,
+  5
+ ],
+ "wall_s": 59.7,
+ "note": "新块不加初始扰动；base 塔单独仿真且要求自己站得住；每塔要求候选里同时出现\"倒/不倒\"两种标签；标签判据与训练数据一致（旋转>30° 或 位移>0.5×最短边，持续 0.1 s）"
+}
